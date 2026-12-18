@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Moodle cron every minute
+Documentation=https://docs.moodle.org/en/Cron
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

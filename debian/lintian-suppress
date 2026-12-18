@@ -1,0 +1,13 @@
+# Expected for an unofficial package of a web application that bundles its
+# own libraries. Kept out of the report so real problems stand out.
+embedded-javascript-library
+embedded-php-library
+font-in-non-font-package
+package-contains-vcs-control-file
+extra-license-file
+# Upstream test fixtures and third-party files, kept as shipped.
+broken-zip
+national-encoding
+privacy-breach-generic
+# bin/moodle uses "#!/usr/bin/env php"; php8.4-cli is a dependency.
+php-script-but-no-php-cli-dep

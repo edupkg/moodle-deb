@@ -1,0 +1,70 @@
+#!/bin/sh
+# moodle-cli - run Moodle's admin CLI scripts as the web server user.
+#
+#   moodle-cli <script> [options]    e.g. moodle-cli upgrade --non-interactive
+#   moodle-cli --list                list available scripts
+#
+# <script> is the name of a file in /usr/share/moodle/admin/cli, without .php.
+set -eu
+
+MOODLE_DIR=/usr/share/moodle
+PHP=/usr/bin/php8.4
+WEB_USER=www-data
+
+die() { echo "moodle-cli: $*" >&2; exit 1; }
+
+list_scripts() {
+    for f in "$MOODLE_DIR"/admin/cli/*.php; do
+        basename "$f" .php
+    done
+}
+
+case "${1:-}" in
+    ""|-h|--help)
+        sed -n '2,8s/^# \{0,1\}//p' "$0"
+        exit 0 ;;
+    --list)
+        list_scripts
+        exit 0 ;;
+    */*|.*)
+        die "invalid script name: $1" ;;
+esac
+
+script="$MOODLE_DIR/admin/cli/$1.php"
+shift
+[ -f "$script" ] || die "no such script: $(basename "$script" .php) (see moodle-cli --list)"
+
+name=$(basename "$script" .php)
+
+# Same limit as the PHP-FPM pool, so CLI and web behave alike.
+set -- "$PHP" -d max_input_vars=5000 "$script" "$@"
+
+if [ "$(id -un)" = "$WEB_USER" ]; then
+    run() { "$@"; }
+elif [ "$(id -u)" -eq 0 ]; then
+    run() { runuser -u "$WEB_USER" -- "$@"; }
+else
+    die "must be run as root or as $WEB_USER"
+fi
+
+# A real upgrade run (not a query such as --is-pending) that leaves nothing
+# pending ends the maintenance mode the package turned on for it.
+if [ "$name" = upgrade ] && [ "$(id -u)" -eq 0 ]; then
+    case " $* " in
+        *" --is-pending "*|*" --is-maintenance-required "*|*" --help "*|*" -h "*)
+            rc=0; run "$@" || rc=$?; exit "$rc" ;;
+    esac
+    rc=0
+    run "$@" || rc=$?
+    if [ "$rc" -eq 0 ] && run "$PHP" "$script" --is-pending >/dev/null 2>&1; then
+        if [ "$(/usr/lib/moodle/package-maintenance status)" = package ]; then
+            /usr/lib/moodle/package-maintenance end
+            echo "moodle-cli: maintenance mode turned off."
+        fi
+    fi
+    exit "$rc"
+fi
+
+rc=0
+run "$@" || rc=$?
+exit "$rc"

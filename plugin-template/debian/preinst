@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+
+# A local copy installed with moodle-plugin would be mixed with this package.
+if [ "$1" = install ] && [ -d /usr/local/share/moodle/plugins/@COMPONENT@ ]; then
+    echo "@PACKAGE@: @COMPONENT@ is installed locally with moodle-plugin." >&2
+    echo "@PACKAGE@: To switch to this package (the site data is kept), first run:" >&2
+    echo "@PACKAGE@:   moodle-plugin remove --keep-data @COMPONENT@" >&2
+    exit 1
+fi
+
+# Maintenance mode while the plugin code changes; the moodle package's
+# trigger turns it off again (or keeps it until the database upgrade).
+if [ -x /usr/lib/moodle/package-maintenance ]; then
+    /usr/lib/moodle/package-maintenance start || true
+fi
+
+#DEBHELPER#
+
+exit 0

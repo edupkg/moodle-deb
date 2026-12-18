@@ -1,0 +1,2 @@
+debian/conf/nginx/snippets/moodle.conf etc/nginx/snippets
+debian/conf/nginx/sites-available/moodle etc/nginx/sites-available

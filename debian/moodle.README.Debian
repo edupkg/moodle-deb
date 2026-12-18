@@ -1,0 +1,164 @@
+Moodle (unofficial LTS packages) for Debian
+===========================================
+
+Where things are
+----------------
+  /usr/share/moodle               code, read-only, replaced on every upgrade
+  /usr/share/moodle/public        web root
+  /etc/moodle/config.php          site configuration (yours, never replaced)
+  /etc/moodle/config-db.php       database connection, written by dbconfig-common
+  /var/lib/moodle                 site data ($CFG->dataroot): BACK IT UP
+  /var/cache/moodle               local cache ($CFG->localcachedir)
+  /etc/php/8.4/fpm/pool.d/moodle.conf   PHP-FPM pool (/run/php/moodle-fpm.sock)
+  /etc/default/moodle             package behaviour (automatic DB upgrades)
+  moodle-cron.timer               runs Moodle cron every minute
+  moodle-cli                      runs /usr/share/moodle/admin/cli/*.php as www-data
+
+First installation
+------------------
+Add the edupkg repository (https://edupkg.github.io):
+
+     curl -fsSL https://edupkg.github.io/setup.sh | sudo sh
+
+Install the database server first (PostgreSQL or MariaDB), then Moodle and
+the configuration for your web server:
+
+     apt install postgresql            # or: mariadb-server
+     apt install moodle moodle-nginx   # or: moodle moodle-apache2
+
+The installer asks:
+
+  - the public URL of the site ($CFG->wwwroot);
+  - whether dbconfig-common should create the database and its user, and
+    which database type to use (dbconfig-common's "mysql" means MariaDB);
+  - whether to create the Moodle site now: site name, administrator
+    username, email and password. The password is removed from the debconf
+    database once it has been used.
+
+Then enable the web site and cron:
+
+     # nginx: set server_name in /etc/nginx/sites-available/moodle
+     ln -s ../sites-available/moodle /etc/nginx/sites-enabled/
+     systemctl reload nginx
+
+     # Apache: set ServerName in /etc/apache2/sites-available/moodle.conf
+     a2ensite moodle && systemctl reload apache2
+
+     systemctl enable --now moodle-cron.timer
+
+To change the answers later (site URL, database connection), or to create
+the site if you skipped it:
+
+     dpkg-reconfigure moodle
+
+The config script reads the URL from config.php first, so a change you made
+there by hand is never reverted.
+
+Automated installations can preseed every answer, for example:
+
+     moodle moodle/wwwroot string https://moodle.example.org
+     moodle moodle/dbconfig-install boolean true
+     moodle moodle/database-type select pgsql
+     moodle moodle/install-site boolean true
+     moodle moodle/site-fullname string My School
+     moodle moodle/site-shortname string school
+     moodle moodle/admin-email string admin@example.org
+     moodle moodle/admin-password password ...
+
+Without a password the site is not created; the package prints the next
+steps instead.
+
+Managing the database yourself
+------------------------------
+Answer "No" to the dbconfig-common question. Then:
+
+1. Create a database. For PostgreSQL:
+
+     sudo -u postgres createuser -P moodle
+     sudo -u postgres createdb -E UTF8 -O moodle moodle
+
+   For MariaDB:
+
+     CREATE DATABASE moodle DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+     CREATE USER 'moodle'@'localhost' IDENTIFIED BY '...';
+     GRANT ALL ON moodle.* TO 'moodle'@'localhost';
+
+2. Set dbtype, dbhost, dbname, dbuser and dbpass in /etc/moodle/config.php.
+
+3. Create the site:
+
+     moodle-cli install_database --agree-license --lang=en \
+         --fullname="My School" --shortname="school" \
+         --adminuser=admin --adminpass='...' --adminemail=admin@example.org
+
+For a remote MySQL server (not MariaDB), set $CFG->dbtype = 'mysqli' after
+the block that reads config-db.php.
+
+Upgrades
+--------
+Upgrades inside the LTS branch (for example 5.3.1 to 5.3.2) come through
+normal apt upgrades. Most of them need a Moodle database upgrade too.
+
+During a package upgrade the site is in maintenance mode: users get a
+"Site maintenance" page (HTTP 503) from before the new code is unpacked
+until the database has been upgraded. Then:
+
+  - by default, the package prints a notice and the site STAYS in
+    maintenance mode until you run:
+
+        moodle-cli upgrade
+
+    which turns maintenance mode off when it succeeds;
+
+  - with MOODLE_AUTO_UPGRADE=yes in /etc/default/moodle, the package runs
+    the database upgrade itself and turns maintenance mode off. If the
+    upgrade fails, the site stays in maintenance mode.
+
+If no database upgrade is needed, maintenance mode only lasts while the
+files are replaced. Maintenance mode that you turned on yourself
+(moodle-cli maintenance --enable) is never turned off by the package. To
+use your own maintenance page, put it in
+/var/lib/moodle/climaintenance.template.html.
+
+Back up the database and /var/lib/moodle regularly: apt cannot roll back a
+database upgrade.
+
+Moving to the next LTS branch is never automatic: it needs a change to your
+APT sources. Read the upgrade notes published with the new branch first.
+
+Plugins
+-------
+The code directory belongs to dpkg, so Moodle's web-based plugin installer
+is disabled ($CFG->disableupdateautodeploy). There are two ways to add
+plugins instead.
+
+1. Packaged plugins (moodle-plugin-* packages), when the repository has them:
+
+     apt install moodle-plugin-mod-attendance
+
+   They get security updates through apt like the rest of Moodle. The
+   Moodle database upgrade runs once, after all packages are installed, as
+   configured with MOODLE_AUTO_UPGRADE in /etc/default/moodle.
+
+   After "apt remove", the site still has the plugin's data. To delete it:
+
+     moodle-cli uninstall_plugins --purge-missing --run
+
+2. Local plugins, for anything else:
+
+     moodle-plugin install mod_attendance      # from the Moodle plugins directory
+     moodle-plugin install ./plugin.zip        # or a zip file, or a directory
+     moodle-plugin list
+     moodle-plugin remove --uninstall mod_attendance   # DELETES its data
+
+   moodle-plugin picks the newest release for this Moodle version, checks
+   its requirements and dependencies, keeps a copy in
+   /usr/local/share/moodle/plugins (include it in your backups) and copies
+   it into place in /usr/share/moodle, where dpkg leaves it alone. Package
+   upgrades put local plugins back automatically. Update a local plugin by
+   installing it again; local plugins do NOT get automatic updates.
+
+   To move a local plugin to its package without losing its data:
+
+     moodle-plugin remove --keep-data mod_attendance
+     apt install moodle-plugin-mod-attendance

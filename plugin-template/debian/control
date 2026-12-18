@@ -1,0 +1,22 @@
+Source: @PACKAGE@
+Section: web
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://moodle.org/plugins/@COMPONENT@
+Rules-Requires-Root: no
+
+Package: @PACKAGE@
+Architecture: all
+Depends: ${misc:Depends},
+         moodle (>= @TRACK@~),
+         moodle (<< @NEXT_TRACK@~)@PLUGIN_DEPENDS@
+XB-Moodle-Component: @COMPONENT@
+Description: Moodle plugin @COMPONENT@ (unofficial package)
+ The Moodle plugin @COMPONENT@, release @RELEASE@, from the Moodle plugins
+ directory, packaged for the moodle package (Moodle @TRACK@ LTS).
+ .
+ After installation, the Moodle database upgrade that installs the plugin
+ is handled as configured in /etc/default/moodle (by default, a notice asks
+ the administrator to run "moodle-cli upgrade").

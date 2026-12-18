@@ -1,0 +1,15 @@
+# Settings for the moodle Debian package.
+
+# What to do when a package upgrade brings a new Moodle version that needs a
+# database upgrade:
+#   no  - (default) only print a notice. The site stays in maintenance mode
+#         until an administrator runs "moodle-cli upgrade".
+#   yes - run "moodle-cli upgrade --non-interactive" from the package's
+#         postinst, then end maintenance mode. Good for unattended security
+#         updates, but take regular database backups: the upgrade cannot be
+#         rolled back by apt.
+#
+# In both cases the site is in maintenance mode (HTTP 503) from before the
+# new code is unpacked until the database matches it. Maintenance mode that
+# you turned on yourself is never turned off by the package.
+MOODLE_AUTO_UPGRADE=no

@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: @COMPONENT@
+Source: https://moodle.org/plugins/@COMPONENT@
+Comment:
+ Plugins in the Moodle plugins directory must be GPL-3+ compatible. Check
+ the plugin's own files for its exact license and copyright holders.
+
+Files: *
+Copyright: the authors of the @COMPONENT@ Moodle plugin
+License: GPL-3+
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the full text of the GNU General Public License
+ version 3 can be found in the file `/usr/share/common-licenses/GPL-3'.

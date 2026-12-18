@@ -1,0 +1,14 @@
+#!/usr/bin/make -f
+
+DEST := debian/@PACKAGE@/usr/share/moodle/@TARGET@
+
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_auto_install:
+	mkdir -p $(DEST)
+	tar -cf - --exclude=./debian --exclude=./.pc --exclude='./.git*' . | tar -xf - -C $(DEST)
+	find $(DEST) -type d -exec chmod 0755 {} +
+	find $(DEST) -type f -exec chmod 0644 {} +

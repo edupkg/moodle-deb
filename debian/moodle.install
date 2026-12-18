@@ -1,0 +1,9 @@
+debian/bin/moodle-cli usr/sbin
+debian/bin/moodle-plugin usr/sbin
+debian/conf/config.php.template usr/lib/moodle
+debian/conf/lib/site-status.php usr/lib/moodle
+debian/conf/lib/install-site.php usr/lib/moodle
+debian/conf/lib/plugin-helper.php usr/lib/moodle
+debian/conf/lib/package-maintenance usr/lib/moodle
+debian/conf/default/moodle etc/default
+debian/conf/php-fpm/moodle.conf etc/php/8.4/fpm/pool.d

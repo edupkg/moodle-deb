@@ -1,0 +1,107 @@
+# Build the packages and test them on every push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main, "track/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build packages
+        run: scripts/build.sh
+      - name: Build plugin packages
+        run: scripts/build-plugin.sh --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/
+            build/plugins/*.zip
+          retention-days: 14
+
+  fresh-install:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        web: [nginx, apache2]
+        db: [postgresql, mariadb]
+        mode: [dbconfig]
+        include:
+          - { web: nginx, db: postgresql, mode: manual }
+          - { web: apache2, db: mariadb, mode: manual }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: .
+      - name: Fresh install test (${{ matrix.web }} + ${{ matrix.db }}, ${{ matrix.mode }})
+        run: tests/smoke-test.sh ${{ matrix.web }} ${{ matrix.db }} ${{ matrix.mode }}
+
+  upgrade:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { web: nginx, db: postgresql, auto: "no" }
+          - { web: apache2, db: mariadb, auto: "yes" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: .
+      # Until the APT repository exists, build the release before the one in
+      # debian/changelog and upgrade from it.
+      - name: Build previous release
+        run: |
+          prev=$(scripts/previous-release.sh)
+          echo "Previous release: $prev"
+          tests/build-previous.sh "$prev"
+      - name: Upgrade test (${{ matrix.web }} + ${{ matrix.db }}, auto=${{ matrix.auto }})
+        run: tests/upgrade-test.sh ${{ matrix.web }} ${{ matrix.db }} ${{ matrix.auto }}
+
+  plugins:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { web: nginx, db: postgresql }
+          - { web: apache2, db: mariadb }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: .
+      - name: Plugin test (${{ matrix.web }} + ${{ matrix.db }})
+        run: tests/plugins-test.sh ${{ matrix.web }} ${{ matrix.db }}
+
+  lint:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: .
+      - name: Build the builder image
+        run: |
+          . ./track.env
+          docker build -q -t "moodle-deb-builder:$DEBIAN_SUITE" --build-arg "DEBIAN_IMAGE=$DEBIAN_IMAGE" -f docker/builder.Dockerfile docker
+      - name: Lintian (informational)
+        run: scripts/lint.sh || true

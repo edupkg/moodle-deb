@@ -1,0 +1,65 @@
+# Publish the version in debian/changelog: build, run a fresh-install test,
+# create a GitHub release with the packages, and ask edupkg.github.io to
+# update the APT repository.
+#
+# Run it from the Actions tab (or: gh workflow run release.yml) once the
+# changes for a version are on main and CI is green.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version and tag
+        run: |
+          . ./track.env
+          version=$(head -n1 debian/changelog | sed -E 's/^[^(]*\(([^)]*)\).*/\1/')
+          # DEP-14 tag: "~" is not allowed in git tags.
+          tag="debian/$(echo "$version" | tr '~:' '_%')"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag already exists: add a new changelog entry first"; exit 1
+          fi
+          {
+            echo "VERSION=$version"
+            echo "TAG=$tag"
+            echo "SUITE=$DEBIAN_SUITE"
+            echo "COMPONENT=moodle-$TRACK"
+          } >> "$GITHUB_ENV"
+
+      - name: Build packages
+        run: |
+          scripts/build.sh
+          scripts/build-plugin.sh --all
+
+      - name: Fresh install test (gate)
+        run: tests/smoke-test.sh nginx postgresql
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf 'SUITE=%s\nCOMPONENT=%s\n' "$SUITE" "$COMPONENT" > dist/apt.env
+          # Release notes: the changelog entry of this version.
+          sed -n '3,/^ -- /p' debian/changelog | sed '$d' > notes.md
+          gh release create "$TAG" --target "$GITHUB_SHA" \
+            --title "moodle $VERSION" --notes-file notes.md \
+            dist/*.deb dist/plugins/*.deb dist/apt.env \
+            dist/*.dsc dist/*.debian.tar.* dist/*.orig.tar.gz
+
+      - name: Update the APT repository
+        env:
+          GH_TOKEN: ${{ secrets.PAGES_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No PAGES_DISPATCH_TOKEN: edupkg.github.io picks up the release within an hour."
+            exit 0
+          fi
+          gh workflow run publish.yml -R edupkg/edupkg.github.io

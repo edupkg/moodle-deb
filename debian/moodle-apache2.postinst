@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ] && [ -e /usr/share/apache2/apache2-maintscript-helper ]; then
+    . /usr/share/apache2/apache2-maintscript-helper
+    apache2_invoke enmod proxy_fcgi
+    # The site is not enabled automatically: it would take over port 80.
+    if [ -z "$2" ]; then
+        echo "moodle-apache2: set ServerName in /etc/apache2/sites-available/moodle.conf,"
+        echo "moodle-apache2: then run: a2ensite moodle && systemctl reload apache2"
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0

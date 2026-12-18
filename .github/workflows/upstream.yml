@@ -1,0 +1,41 @@
+# Check every day for a new upstream release of the track and open a pull
+# request with the new changelog entry. CI then builds and tests it.
+name: Upstream release check
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for a new upstream release
+        id: bump
+        run: |
+          version=$(scripts/new-upstream.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Open a pull request
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          branch="upstream/$VERSION"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "Branch $branch already exists"; exit 0
+          fi
+          git config user.name "moodle-deb bot"
+          git config user.email "moodle-deb-bot@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "New upstream release $VERSION"
+          git push origin "$branch"
+          gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
+            --title "New upstream release $VERSION" \
+            --body "Automated changelog bump for Moodle upstream release $VERSION. CI builds and tests it."

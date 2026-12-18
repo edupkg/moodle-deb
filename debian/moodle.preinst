@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+# Upgrade: put the site in maintenance mode before the new code is unpacked,
+# so no request runs on a mix of old and new files. This uses the helper of
+# the version being replaced (the new one is not unpacked yet). The postinst
+# turns maintenance off again, or keeps it on until the database upgrade.
+if [ "$1" = upgrade ] && [ -x /usr/lib/moodle/package-maintenance ]; then
+    /usr/lib/moodle/package-maintenance start || true
+fi
+
+#DEBHELPER#
+
+exit 0

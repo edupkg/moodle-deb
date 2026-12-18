@@ -1,0 +1,70 @@
+Template: moodle/wwwroot
+Type: string
+Default: http://localhost
+_Description: Public URL of the Moodle site:
+ Enter the address people will use to reach Moodle, for example
+ https://moodle.example.org (without a trailing slash).
+ .
+ It is saved as $CFG->wwwroot in /etc/moodle/config.php and must match
+ the server name in the web server configuration.
+
+Template: moodle/wwwroot-invalid
+Type: error
+_Description: Invalid site URL
+ The URL must start with http:// or https://, must not end with a slash
+ and must not contain spaces or quotes.
+
+Template: moodle/install-site
+Type: boolean
+Default: true
+_Description: Create the Moodle site now?
+ The package can create the Moodle site in the new database: its tables,
+ the site name and the administrator account. This takes a minute or two.
+ .
+ If you decline, create it later with "moodle-cli install_database"
+ (see /usr/share/doc/moodle/README.Debian).
+
+Template: moodle/site-fullname
+Type: string
+Default: Moodle
+_Description: Full name of the site:
+ This name is shown at the top of every page.
+
+Template: moodle/site-shortname
+Type: string
+Default: moodle
+_Description: Short name of the site:
+ A short name, usually one word, used in navigation and in email subjects.
+
+Template: moodle/admin-user
+Type: string
+Default: admin
+_Description: Username of the Moodle administrator:
+
+Template: moodle/admin-email
+Type: string
+_Description: Email address of the Moodle administrator:
+
+Template: moodle/admin-password
+Type: password
+_Description: Password for the Moodle administrator:
+ Moodle's password policy requires at least 8 characters, including a
+ digit, a lowercase letter, an uppercase letter and a symbol.
+ .
+ The password is removed from the debconf database once it has been used.
+ If you leave it empty, the site is not created.
+
+Template: moodle/admin-password-again
+Type: password
+_Description: Password confirmation:
+
+Template: moodle/admin-password-mismatch
+Type: error
+_Description: Passwords do not match
+ The two passwords you entered were not the same. Please try again.
+
+Template: moodle/admin-password-weak
+Type: error
+_Description: Password too weak
+ The password must have at least 8 characters, including a digit, a
+ lowercase letter, an uppercase letter and a symbol. Please try again.

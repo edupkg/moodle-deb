@@ -1,0 +1,14 @@
+[Unit]
+Description=Moodle cron (scheduled and ad hoc tasks)
+Documentation=https://docs.moodle.org/en/Cron file:/usr/share/doc/moodle/README.Debian
+ConditionPathExists=/etc/moodle/config.php
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+ExecStart=/usr/bin/php8.4 /usr/share/moodle/admin/cli/cron.php
+Nice=5
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=full

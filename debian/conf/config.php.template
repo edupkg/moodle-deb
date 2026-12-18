@@ -1,0 +1,73 @@
+<?php
+// Moodle site configuration.
+//
+// Created by the moodle Debian package on first install. This file belongs
+// to you: package upgrades never replace it. The package only updates the
+// $CFG->wwwroot line below when you change the site URL with
+// "dpkg-reconfigure moodle". The code itself lives in /usr/share/moodle.
+
+unset($CFG);
+global $CFG;
+$CFG = new stdClass();
+
+// Database connection.
+//
+// By default the connection settings come from /etc/moodle/config-db.php,
+// which dbconfig-common writes (change them with: dpkg-reconfigure moodle).
+// If you manage the database yourself, answer "No" to the dbconfig-common
+// question and set the values just below; or override any value after the
+// block that reads config-db.php.
+$CFG->dbtype    = 'pgsql';      // 'pgsql', 'mariadb' or 'mysqli' (MySQL)
+$CFG->dblibrary = 'native';
+$CFG->dbhost    = 'localhost';
+$CFG->dbname    = 'moodle';
+$CFG->dbuser    = 'moodle';
+$CFG->dbpass    = 'CHANGE-ME';
+$CFG->prefix    = 'mdl_';
+$CFG->dboptions = [
+    'dbpersist' => 0,
+    'dbport'    => '',
+    'dbsocket'  => '',
+];
+
+if (is_readable('/etc/moodle/config-db.php')) {
+    $dbname = '';
+    require('/etc/moodle/config-db.php');
+    if ($dbname !== '') {
+        // dbconfig-common's "mysql" type is MariaDB on Debian.
+        $CFG->dbtype = ($dbtype === 'mysql') ? 'mariadb' : $dbtype;
+        // An empty server means local: use TCP for PostgreSQL, so password
+        // authentication works for the www-data user.
+        $CFG->dbhost = ($dbserver !== '') ? $dbserver : 'localhost';
+        $CFG->dbname = $dbname;
+        $CFG->dbuser = $dbuser;
+        $CFG->dbpass = $dbpass;
+        $CFG->dboptions['dbport'] = $dbport;
+    }
+    unset($dbtype, $dbserver, $dbport, $dbname, $dbuser, $dbpass, $basepath);
+}
+if ($CFG->dbtype === 'mariadb' || $CFG->dbtype === 'mysqli') {
+    $CFG->dboptions['dbcollation'] = 'utf8mb4_unicode_ci';
+}
+
+// Public URL of the site: must match the web server's server name.
+$CFG->wwwroot   = 'http://localhost';
+
+// Data locations managed by the package.
+$CFG->dataroot      = '/var/lib/moodle';
+$CFG->localcachedir = '/var/cache/moodle';
+$CFG->directorypermissions = 02770;
+$CFG->admin = 'admin';
+
+// Keep Moodle's routes under /r.php/... (works with the shipped web server
+// configuration without extra rewrite rules).
+$CFG->routerconfigured = false;
+
+// The code is managed by apt: Moodle must not try to write to it.
+// Install plugins with moodle-plugin or as moodle-plugin-* packages.
+$CFG->disableupdateautodeploy = true;
+
+// Helper programs shipped by Debian.
+$CFG->pathtogs = '/usr/bin/gs';
+
+require_once('/usr/share/moodle/lib/setup.php'); // Do not edit.

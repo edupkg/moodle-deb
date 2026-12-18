@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ]; then
+    echo "@PACKAGE@: the site still has the data and settings of @COMPONENT@."
+    echo "@PACKAGE@: To delete them:  moodle-cli uninstall_plugins --purge-missing --run"
+fi
+
+#DEBHELPER#
+
+exit 0

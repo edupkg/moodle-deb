@@ -1,0 +1,2 @@
+# Let the moodle package run the database upgrade once all packages are in.
+activate-noawait moodle-db-upgrade

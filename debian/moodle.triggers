@@ -1,0 +1,3 @@
+# Plugin packages (moodle-plugin-*) activate this trigger: the Moodle
+# database upgrade then runs once, after all packages are unpacked.
+interest-noawait moodle-db-upgrade

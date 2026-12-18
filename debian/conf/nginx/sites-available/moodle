@@ -1,0 +1,21 @@
+# Moodle server block, installed by the moodle-nginx package.
+#
+# 1. Set server_name below and $CFG->wwwroot in /etc/moodle/config.php to
+#    the same URL.
+# 2. ln -s ../sites-available/moodle /etc/nginx/sites-enabled/
+#    systemctl reload nginx
+#
+# For HTTPS, use certbot (python3-certbot-nginx) or add "listen 443 ssl"
+# with your certificate.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name moodle.example.org;
+
+    root /usr/share/moodle/public;
+    include snippets/moodle.conf;
+
+    access_log /var/log/nginx/moodle-access.log;
+    error_log /var/log/nginx/moodle-error.log;
+}

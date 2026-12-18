@@ -1,0 +1,96 @@
+#!/bin/sh
+# Moodle maintenance mode handled by the moodle Debian package.
+#
+#   package-maintenance start    turn on Moodle's CLI maintenance mode, unless
+#                                it is already on (for example by the admin)
+#   package-maintenance end      turn it off, only if "start" turned it on
+#   package-maintenance status   prints: package, admin or off
+#
+# CLI maintenance mode is a file, $CFG->dataroot/climaintenance.html, that
+# Moodle checks before running anything else: web requests get it with a
+# 503 status, even while the code is half replaced, and CLI scripts (like
+# the upgrade) keep working. Moodle's own climaintenance.template.html in
+# the dataroot is used as the page if it exists.
+#
+# This script is also run by the preinst of the NEXT package version, so
+# keep the state file format (one line: the path of the page) unchanged.
+set -eu
+
+STATE=/var/lib/moodle-package/maintenance
+PHP=/usr/bin/php8.4
+
+# $CFG->dataroot, read from config.php without connecting to the database.
+dataroot() {
+    runuser -u www-data -- "$PHP" -r '
+        define("CLI_SCRIPT", true);
+        define("ABORT_AFTER_CONFIG", true);
+        require "/usr/share/moodle/config.php";
+        echo $CFG->dataroot;' 2>/dev/null
+}
+
+default_page() {
+    cat <<'HTML'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site maintenance</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #f2f2f2; color: #343a40;
+       display: flex; align-items: center; justify-content: center; min-height: 90vh; margin: 0; }
+main { background: #fff; padding: 2rem 2.5rem; border-radius: .5rem; max-width: 32rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Site maintenance</h1>
+<p>This site is being updated. Please try again in a few minutes.</p>
+</main>
+</body>
+</html>
+HTML
+}
+
+cmd_start() {
+    root=$(dataroot) || return 0
+    [ -n "$root" ] && [ -d "$root" ] || return 0
+    page=$root/climaintenance.html
+    [ -e "$page" ] && return 0        # already on: not ours to manage
+    mkdir -p "$(dirname "$STATE")"
+    echo "$page" > "$STATE"           # first, so "end" can always clean up
+    if [ -f "$root/climaintenance.template.html" ]; then
+        cp "$root/climaintenance.template.html" "$page.tmp"
+    else
+        default_page > "$page.tmp"
+    fi
+    chown www-data:www-data "$page.tmp"
+    chmod 0644 "$page.tmp"
+    mv "$page.tmp" "$page"
+}
+
+cmd_end() {
+    [ -f "$STATE" ] || return 0
+    page=$(cat "$STATE")
+    case "$page" in
+        */climaintenance.html) rm -f "$page" ;;
+    esac
+    rm -f "$STATE"
+}
+
+cmd_status() {
+    if [ -f "$STATE" ] && [ -e "$(cat "$STATE")" ]; then
+        echo package
+    elif root=$(dataroot) && [ -e "$root/climaintenance.html" ]; then
+        echo admin
+    else
+        echo off
+    fi
+}
+
+case "${1:-}" in
+    start)  cmd_start ;;
+    end)    cmd_end ;;
+    status) cmd_status ;;
+    *) echo "usage: $0 start|end|status" >&2; exit 2 ;;
+esac

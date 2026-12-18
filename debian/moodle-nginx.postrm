@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    # Remove the site if the admin enabled it, so nginx keeps starting.
+    if [ -L /etc/nginx/sites-enabled/moodle ]; then
+        rm -f /etc/nginx/sites-enabled/moodle
+        invoke-rc.d --quiet nginx reload >/dev/null 2>&1 || true
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0

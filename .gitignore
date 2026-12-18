@@ -1,0 +1,4 @@
+# Build outputs (upstream tarballs, unpacked trees, .deb files)
+/build/
+/dist/
+/dist-prev/

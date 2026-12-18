@@ -1,0 +1,27 @@
+#!/usr/bin/make -f
+
+CODEDIR := debian/moodle/usr/share/moodle
+
+%:
+	dh $@
+
+# Nothing to compile: Moodle ships ready-to-run PHP, and its third-party
+# PHP libraries are bundled under public/lib (no composer step needed).
+override_dh_auto_build:
+
+override_dh_auto_install:
+	mkdir -p $(CODEDIR)
+	tar -cf - --exclude-from=debian/install-excludes \
+	    --exclude=./debian --exclude=./.pc . | tar -xf - -C $(CODEDIR)
+	# Upstream file modes are inconsistent. Moodle runs everything through
+	# the PHP interpreter, so only its CLI launcher needs to be executable.
+	find $(CODEDIR) -type d -exec chmod 0755 {} +
+	find $(CODEDIR) -type f -exec chmod 0644 {} +
+	chmod 0755 $(CODEDIR)/bin/moodle
+
+# The cron timer is installed disabled: it can only work once the site
+# database exists. It is stopped while the package is upgraded (so cron
+# never runs against half-unpacked code) and started again afterwards
+# if the admin had enabled it.
+override_dh_installsystemd:
+	dh_installsystemd --name=moodle-cron --no-enable --no-restart-after-upgrade

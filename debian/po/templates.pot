@@ -1,0 +1,167 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the moodle package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: moodle\n"
+"Report-Msgid-Bugs-To: moodle@packages.debian.org\n"
+"POT-Creation-Date: 2026-12-18 12:07+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Type: string
+#. Description
+#: ../moodle.templates:1001
+msgid "Public URL of the Moodle site:"
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:1001
+msgid ""
+"Enter the address people will use to reach Moodle, for example https://"
+"moodle.example.org (without a trailing slash)."
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:1001
+msgid ""
+"It is saved as $CFG->wwwroot in /etc/moodle/config.php and must match the "
+"server name in the web server configuration."
+msgstr ""
+
+#. Type: error
+#. Description
+#: ../moodle.templates:2001
+msgid "Invalid site URL"
+msgstr ""
+
+#. Type: error
+#. Description
+#: ../moodle.templates:2001
+msgid ""
+"The URL must start with http:// or https://, must not end with a slash and "
+"must not contain spaces or quotes."
+msgstr ""
+
+#. Type: boolean
+#. Description
+#: ../moodle.templates:3001
+msgid "Create the Moodle site now?"
+msgstr ""
+
+#. Type: boolean
+#. Description
+#: ../moodle.templates:3001
+msgid ""
+"The package can create the Moodle site in the new database: its tables, the "
+"site name and the administrator account. This takes a minute or two."
+msgstr ""
+
+#. Type: boolean
+#. Description
+#: ../moodle.templates:3001
+msgid ""
+"If you decline, create it later with \"moodle-cli install_database\" (see /"
+"usr/share/doc/moodle/README.Debian)."
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:4001
+msgid "Full name of the site:"
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:4001
+msgid "This name is shown at the top of every page."
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:5001
+msgid "Short name of the site:"
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:5001
+msgid ""
+"A short name, usually one word, used in navigation and in email subjects."
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:6001
+msgid "Username of the Moodle administrator:"
+msgstr ""
+
+#. Type: string
+#. Description
+#: ../moodle.templates:7001
+msgid "Email address of the Moodle administrator:"
+msgstr ""
+
+#. Type: password
+#. Description
+#: ../moodle.templates:8001
+msgid "Password for the Moodle administrator:"
+msgstr ""
+
+#. Type: password
+#. Description
+#: ../moodle.templates:8001
+msgid ""
+"Moodle's password policy requires at least 8 characters, including a digit, "
+"a lowercase letter, an uppercase letter and a symbol."
+msgstr ""
+
+#. Type: password
+#. Description
+#: ../moodle.templates:8001
+msgid ""
+"The password is removed from the debconf database once it has been used. If "
+"you leave it empty, the site is not created."
+msgstr ""
+
+#. Type: password
+#. Description
+#: ../moodle.templates:9001
+msgid "Password confirmation:"
+msgstr ""
+
+#. Type: error
+#. Description
+#: ../moodle.templates:10001
+msgid "Passwords do not match"
+msgstr ""
+
+#. Type: error
+#. Description
+#: ../moodle.templates:10001
+msgid "The two passwords you entered were not the same. Please try again."
+msgstr ""
+
+#. Type: error
+#. Description
+#: ../moodle.templates:11001
+msgid "Password too weak"
+msgstr ""
+
+#. Type: error
+#. Description
+#: ../moodle.templates:11001
+msgid ""
+"The password must have at least 8 characters, including a digit, a lowercase "
+"letter, an uppercase letter and a symbol. Please try again."
+msgstr ""

@@ -1,0 +1,5 @@
+etc/moodle
+var/cache/moodle
+var/cache/moodle-plugin
+var/lib/moodle
+var/lib/moodle-package

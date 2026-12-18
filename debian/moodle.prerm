@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+
+. /usr/share/debconf/confmodule
+. /usr/share/dbconfig-common/dpkg/prerm
+dbc_go moodle "$@"
+
+# Take local plugin copies out of the code tree, so dpkg can remove it
+# cleanly. The plugins stay in /usr/local/share/moodle/plugins and come
+# back on the next installation.
+if [ "$1" = remove ]; then
+    moodle-plugin sync --undeploy --quiet >&2 || true
+    /usr/lib/moodle/package-maintenance end || true
+fi
+
+#DEBHELPER#
+
+exit 0

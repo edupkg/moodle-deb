@@ -1,0 +1,201 @@
+#!/bin/sh
+# shellcheck disable=SC2034 # dbc_* variables are read by dbconfig-common
+set -e
+
+. /usr/share/debconf/confmodule
+
+CONFIG=/etc/moodle/config.php
+TEMPLATE=/usr/lib/moodle/config.php.template
+PHP=/usr/bin/php8.4
+
+reload_php_fpm() {
+    if command -v php-fpm8.4 >/dev/null 2>&1; then
+        invoke-rc.d --quiet php8.4-fpm reload >/dev/null 2>&1 || \
+            invoke-rc.d --quiet php8.4-fpm restart >/dev/null 2>&1 || true
+    fi
+}
+
+as_www_data() {
+    runuser -u www-data -- "$@"
+}
+
+# installed | empty | error (no usable database yet)
+site_status() {
+    as_www_data "$PHP" /usr/lib/moodle/site-status.php 2>/dev/null || echo error
+}
+
+# Exit status of "upgrade.php --is-pending": 0 = up to date, 2 = upgrade due.
+upgrade_status() {
+    rc=0
+    moodle-cli upgrade --is-pending >/dev/null 2>&1 || rc=$?
+    echo "$rc"
+}
+
+valid_wwwroot() {
+    case "$1" in
+        *[[:space:]]*|*\'*|*\"*|*\\*|*/) return 1 ;;
+        http://?*|https://?*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+MAINTENANCE=/usr/lib/moodle/package-maintenance
+
+# After new code (core or plugins): the database upgrade, if one is due.
+# While code and database do not match, the site stays in maintenance mode
+# (turned on by the preinst before unpacking, or here); moodle-cli upgrade
+# turns it off once the upgrade succeeds.
+handle_db_upgrade() {
+    if [ "$(upgrade_status)" != 2 ]; then
+        "$MAINTENANCE" end
+        return 0
+    fi
+    "$MAINTENANCE" start
+    MOODLE_AUTO_UPGRADE=no
+    [ -r /etc/default/moodle ] && . /etc/default/moodle
+    if [ "$MOODLE_AUTO_UPGRADE" = yes ]; then
+        echo "moodle: running the Moodle database upgrade (MOODLE_AUTO_UPGRADE=yes)..."
+        if moodle-cli upgrade --non-interactive; then
+            echo "moodle: database upgrade finished; maintenance mode is off."
+        else
+            echo "moodle: WARNING: the database upgrade FAILED. The site stays in" >&2
+            echo "moodle: maintenance mode. Fix the problem, then run: moodle-cli upgrade" >&2
+        fi
+    else
+        echo "moodle: a Moodle database upgrade is required. The site is in maintenance"
+        echo "moodle: mode until you run:  moodle-cli upgrade"
+    fi
+}
+
+next_steps() {
+    cat <<MSG
+moodle: next steps (see /usr/share/doc/moodle/README.Debian):
+moodle:   - create the site:  moodle-cli install_database --agree-license ...
+moodle:     (or answer the site questions with: dpkg-reconfigure moodle)
+moodle:   - install moodle-nginx or moodle-apache2 and enable the site
+moodle:   - systemctl enable --now moodle-cron.timer
+MSG
+}
+
+if [ "$1" = configure ]; then
+    # Data directories: writable by the web server only. Respect any
+    # dpkg-statoverride the admin has set.
+    for dir in /var/lib/moodle /var/cache/moodle /var/cache/moodle-plugin; do
+        if ! dpkg-statoverride --list "$dir" >/dev/null 2>&1; then
+            chown www-data:www-data "$dir"
+            chmod 2770 "$dir"
+        fi
+    done
+
+    # Site configuration: created once from the template. Afterwards the
+    # package only changes the wwwroot line (the config script read the
+    # current value from this file, so manual edits are preserved).
+    if [ ! -e "$CONFIG" ]; then
+        install -m 0640 -o root -g www-data "$TEMPLATE" "$CONFIG"
+    fi
+    db_get moodle/wwwroot
+    if valid_wwwroot "$RET" && grep -q "^\$CFG->wwwroot *=" "$CONFIG"; then
+        sed -i "s|^\$CFG->wwwroot *=.*|\$CFG->wwwroot   = '$RET';|" "$CONFIG"
+    fi
+
+    # Database: created and described in /etc/moodle/config-db.php by
+    # dbconfig-common, if the admin accepted it. Otherwise the connection
+    # settings in config.php are used, and a config-db.php left from an
+    # earlier dbconfig-common setup must not override them.
+    db_get moodle/dbconfig-install || RET=false
+    dbconfig=$RET
+    if [ "$dbconfig" = true ]; then
+        dbc_generate_include=php:/etc/moodle/config-db.php
+        dbc_generate_include_owner=root:www-data
+        dbc_generate_include_perms=0640
+    elif [ -e /etc/moodle/config-db.php ]; then
+        mv /etc/moodle/config-db.php /etc/moodle/config-db.php.disabled
+        if command -v ucf >/dev/null 2>&1; then
+            ucf --purge /etc/moodle/config-db.php
+            ucfr --purge moodle /etc/moodle/config-db.php
+        fi
+        disabled_dbconfig=yes
+    fi
+    dbc_pgsql_createdb_encoding=UTF8
+    dbc_mysql_createdb_encoding=utf8mb4
+    . /usr/share/dbconfig-common/dpkg/postinst
+    dbc_go moodle "$@"
+
+    # Site creation answers. The password is cleared from the debconf
+    # database right away, whatever happens next.
+    db_get moodle/install-site;   install_site=$RET
+    db_get moodle/site-fullname;  fullname=$RET
+    db_get moodle/site-shortname; shortname=$RET
+    db_get moodle/admin-user;     adminuser=$RET
+    db_get moodle/admin-email;    adminemail=$RET
+    db_get moodle/admin-password; adminpass=$RET
+    db_set moodle/admin-password ""
+    db_set moodle/admin-password-again ""
+    # From here on, stdout is ours again (no more debconf questions).
+    db_stop
+
+    reload_php_fpm
+
+    # Local plugins (moodle-plugin) go back into the new code tree before
+    # the database upgrade check, so it covers them too.
+    moodle-plugin sync --quiet || echo "moodle: WARNING: moodle-plugin sync failed" >&2
+
+    if [ "${disabled_dbconfig:-}" = yes ]; then
+        echo "moodle: dbconfig-common no longer manages the database: renamed"
+        echo "moodle: /etc/moodle/config-db.php to config-db.php.disabled. Set the"
+        echo "moodle: connection settings in $CONFIG."
+    fi
+
+    status=$(site_status)
+    case "$status" in
+        empty)
+            if [ "$dbconfig" = true ] && [ "$install_site" = true ] && [ -n "$adminpass" ]; then
+                echo "moodle: creating the Moodle site (this takes a minute or two)..."
+                set -- "$PHP" -d max_input_vars=5000 /usr/lib/moodle/install-site.php \
+                    --agree-license --lang=en \
+                    --fullname="$fullname" --shortname="$shortname" \
+                    --adminuser="$adminuser"
+                [ -n "$adminemail" ] && set -- "$@" --adminemail="$adminemail"
+                if printf '%s\n' "$adminpass" | as_www_data "$@" >/var/log/moodle-install.log 2>&1; then
+                    echo "moodle: site created; log in as \"$adminuser\". Log: /var/log/moodle-install.log"
+                else
+                    echo "moodle: WARNING: creating the site FAILED; see /var/log/moodle-install.log." >&2
+                    echo "moodle: Fix the problem, then run: dpkg-reconfigure moodle" >&2
+                fi
+                chmod 0640 /var/log/moodle-install.log
+            else
+                next_steps
+            fi
+            "$MAINTENANCE" end
+            ;;
+        installed)
+            handle_db_upgrade
+            ;;
+        *)
+            "$MAINTENANCE" end
+            if [ "$dbconfig" != true ]; then
+                echo "moodle: set the database connection in $CONFIG (dbconfig-common not used)."
+                next_steps
+            else
+                echo "moodle: WARNING: cannot connect to the Moodle database." >&2
+                echo "moodle: Check /etc/moodle/config-db.php or run: dpkg-reconfigure moodle" >&2
+            fi
+            ;;
+    esac
+fi
+
+# A plugin package was installed, upgraded or removed.
+if [ "$1" = triggered ]; then
+    db_stop
+    if [ "$(site_status)" = installed ]; then
+        # Moodle caches its plugin list: refresh it so the change is seen.
+        moodle-cli purge_caches >/dev/null 2>&1 || true
+        handle_db_upgrade
+    else
+        "$MAINTENANCE" end
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0

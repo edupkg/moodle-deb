@@ -1,0 +1,69 @@
+Source: moodle
+Section: web
+Priority: optional
+Maintainer: Moodle Debian packaging team <moodle-deb@example.invalid>
+Build-Depends: debhelper-compat (= 13),
+               po-debconf
+Standards-Version: 4.7.0
+Homepage: https://moodle.org
+Rules-Requires-Root: no
+
+Package: moodle
+Architecture: all
+Depends: ${misc:Depends},
+         php8.4-cli,
+         php8.4-fpm,
+         php8.4-curl,
+         php8.4-gd,
+         php8.4-intl,
+         php8.4-mbstring,
+         php8.4-opcache,
+         php8.4-soap,
+         php8.4-xml,
+         php8.4-zip,
+         php8.4-pgsql,
+         php8.4-mysql,
+         dbconfig-pgsql | dbconfig-mysql | dbconfig-no-thanks
+Recommends: moodle-nginx | moodle-apache2,
+            ghostscript
+Suggests: postgresql | mariadb-server,
+          php-redis,
+          clamav-daemon,
+          graphviz,
+          aspell
+Description: learning management system (unofficial LTS packages)
+ Moodle is a free and open source learning platform used by schools,
+ universities and training organizations.
+ .
+ This is an unofficial package that follows a single Moodle LTS branch.
+ The code is installed read-only in /usr/share/moodle (web root:
+ /usr/share/moodle/public), the site configuration lives in
+ /etc/moodle/config.php and site data in /var/lib/moodle. It ships a
+ dedicated PHP-FPM pool, a systemd timer for Moodle's cron and the
+ moodle-cli helper.
+ .
+ The database (PostgreSQL or MariaDB) can be created with dbconfig-common,
+ and the site itself (tables and administrator account) from debconf
+ questions at install time.
+ .
+ Install moodle-nginx or moodle-apache2 for the web server configuration.
+
+Package: moodle-apache2
+Architecture: all
+Depends: ${misc:Depends},
+         moodle (= ${source:Version}),
+         apache2
+Description: learning management system - Apache configuration
+ Apache HTTP Server configuration for the moodle package: a virtual host
+ template that serves /usr/share/moodle/public through the Moodle PHP-FPM
+ pool (mod_proxy_fcgi). The site is installed but not enabled.
+
+Package: moodle-nginx
+Architecture: all
+Depends: ${misc:Depends},
+         moodle (= ${source:Version}),
+         nginx
+Description: learning management system - nginx configuration
+ nginx configuration for the moodle package: a reusable snippet with the
+ rules Moodle needs (slash arguments, PHP-FPM, blocked internal files) and
+ an example server block. The site is installed but not enabled.

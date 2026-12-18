@@ -1,0 +1,35 @@
+#!/bin/sh
+set -e
+
+if [ -f /usr/share/debconf/confmodule ]; then
+    . /usr/share/debconf/confmodule
+fi
+# Offers to drop the database on purge, and removes config-db.php.
+if [ -f /usr/share/dbconfig-common/dpkg/postrm ]; then
+    . /usr/share/dbconfig-common/dpkg/postrm
+    dbc_go moodle "$@"
+fi
+
+case "$1" in
+    remove)
+        if command -v php-fpm8.4 >/dev/null 2>&1; then
+            invoke-rc.d --quiet php8.4-fpm reload >/dev/null 2>&1 || true
+        fi
+        ;;
+    purge)
+        rm -f /etc/moodle/config.php /etc/moodle/config-db.php /etc/moodle/config-db.php.disabled
+        rmdir --ignore-fail-on-non-empty /etc/moodle 2>/dev/null || true
+        rm -rf /var/cache/moodle /var/cache/moodle-plugin /var/lib/moodle-package
+        rm -f /var/log/moodle-install.log
+        # Local plugins are the admin's files: keep them.
+        rmdir /usr/local/share/moodle/plugins /usr/local/share/moodle 2>/dev/null || true
+        # Site data (uploaded files, backups...) is never deleted automatically.
+        if [ -d /var/lib/moodle ]; then
+            echo "moodle: site data was kept in /var/lib/moodle; delete it by hand if no longer needed." >&2
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

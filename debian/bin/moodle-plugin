@@ -1,0 +1,305 @@
+#!/bin/sh
+# moodle-plugin - manage locally installed Moodle plugins.
+#
+#   moodle-plugin list
+#   moodle-plugin install <plugin> [--no-upgrade] [--force]
+#       <plugin> is a component from the Moodle plugins directory
+#       (mod_attendance, or mod_attendance=2026090301), a .zip file or a
+#       directory. The newest release for this Moodle version is used.
+#   moodle-plugin remove <component> [--uninstall | --keep-data]
+#       --uninstall  first uninstall it from the site: DELETES its data
+#       --keep-data  only remove the files (e.g. to switch to a package)
+#   moodle-plugin sync
+#       copy all local plugins into place again (done on every package upgrade)
+#
+# Local plugins are kept in /usr/local/share/moodle/plugins and copied to
+# their place in /usr/share/moodle, where dpkg leaves them alone.
+set -eu
+
+MOODLE_DIR=/usr/share/moodle
+LOCAL_DIR=/usr/local/share/moodle/plugins
+CACHE_DIR=/var/cache/moodle-plugin
+HELPER=/usr/lib/moodle/plugin-helper.php
+PHP=/usr/bin/php8.4
+WEB_USER=www-data
+TAB=$(printf '\t')
+
+QUIET=no
+die()  { echo "moodle-plugin: $*" >&2; exit 1; }
+warn() { echo "moodle-plugin: $*" >&2; }
+say()  { [ "$QUIET" = yes ] || echo "moodle-plugin: $*"; }
+
+usage() { sed -n '2,16s/^# \{0,1\}//p' "$0"; }
+
+# Plugin code (version.php) is only ever run as the web server user.
+as_web()      { runuser -u "$WEB_USER" -- "$@"; }
+helper()      { as_web "$PHP" "$HELPER" "$@"; }
+# Reads only Moodle's own JSON metadata: safe as root.
+helper_root() { "$PHP" "$HELPER" "$@"; }
+
+field() {  # field <name> <"key<TAB>value" lines>
+    printf '%s\n' "$2" | sed -n "s/^$1$TAB//p"
+}
+
+type_dir() {
+    helper_root types --root="$MOODLE_DIR" | sed -n "s/^$1$TAB//p"
+}
+
+target_of() {  # the deployed path of a component, or nothing
+    dir=$(type_dir "${1%%_*}")
+    if [ -n "$dir" ]; then echo "$dir/${1#*_}"; fi
+}
+
+owner_package() {  # the package that ships a path, if any
+    dpkg -S "$1" 2>/dev/null | head -n1 | cut -d: -f1
+}
+
+site_installed() {
+    [ "$(as_web "$PHP" /usr/lib/moodle/site-status.php 2>/dev/null || true)" = installed ]
+}
+
+normalise_tree() {
+    chown -R root:root "$1"
+    find "$1" -type d -exec chmod 0755 {} +
+    find "$1" -type f -exec chmod 0644 {} +
+}
+
+# Copy a local plugin to its place in the code tree.
+# Returns 2 if its plugin type is not known (yet).
+deploy() {
+    component=$1
+    target=$(target_of "$component")
+    [ -n "$target" ] || return 2
+    package=$(owner_package "$target")
+    if [ -n "$package" ]; then
+        warn "$component: $target is provided by package $package; local copy not used"
+        warn "$component: remove the local copy with: moodle-plugin remove --keep-data $component"
+        return 0
+    fi
+    rm -rf "$target.moodle-plugin-new"
+    cp -a "$LOCAL_DIR/$component" "$target.moodle-plugin-new"
+    rm -rf "$target"
+    mv "$target.moodle-plugin-new" "$target"
+}
+
+undeploy() {
+    target=$(target_of "$1")
+    if [ -n "$target" ] && [ -d "$target" ] && [ -z "$(owner_package "$target")" ]; then
+        rm -rf "$target"
+    fi
+}
+
+local_components() {
+    [ -d "$LOCAL_DIR" ] || return 0
+    for dir in "$LOCAL_DIR"/*/; do
+        if [ -d "$dir" ]; then basename "$dir"; fi
+    done
+}
+
+# Moodle caches its list of plugins until an admin visits the admin pages:
+# refresh it so the change is seen (and the upgrade check sees new plugins).
+refresh_caches() {
+    if site_installed; then
+        moodle-cli purge_caches >/dev/null
+    fi
+}
+
+run_db_upgrade() {
+    refresh_caches
+    if [ "$1" = no ]; then
+        # Code and database no longer match: keep users out until the upgrade.
+        if site_installed && ! moodle-cli upgrade --is-pending >/dev/null 2>&1; then
+            /usr/lib/moodle/package-maintenance start
+            say "the site is in maintenance mode until you run: moodle-cli upgrade"
+        fi
+    elif site_installed; then
+        say "running the Moodle database upgrade..."
+        moodle-cli upgrade --non-interactive
+    fi
+}
+
+cmd_sync() {
+    undeploy_only=no
+    for arg; do
+        case "$arg" in
+            --quiet) QUIET=yes ;;
+            --undeploy) undeploy_only=yes ;;
+            *) die "sync: unknown option $arg" ;;
+        esac
+    done
+    pending=$(local_components | tr '\n' ' ')
+    if [ "$undeploy_only" = yes ]; then
+        for c in $pending; do undeploy "$c"; done
+        return 0
+    fi
+    # Subplugin types appear once their owner plugin is in place: repeat
+    # while each pass deploys something.
+    while [ -n "$pending" ]; do
+        left=
+        for c in $pending; do
+            rc=0; deploy "$c" || rc=$?
+            if [ "$rc" = 2 ]; then left="$left$c "; elif [ "$rc" != 0 ]; then return "$rc"; fi
+        done
+        [ "$left" != "$pending" ] || break
+        pending=$left
+    done
+    for c in $pending; do warn "$c: unknown plugin type ${c%%_*}; not deployed"; done
+    say "local plugins: $(local_components | wc -l)"
+}
+
+cmd_list() {
+    printf '%-32s %-8s %-30s %s\n' COMPONENT SOURCE VERSION STATUS
+    for c in $(local_components); do
+        info=$(helper inspect "$LOCAL_DIR/$c" 2>/dev/null || true)
+        target=$(target_of "$c")
+        package=$([ -z "$target" ] || owner_package "$target")
+        if [ -z "$target" ]; then status="unknown plugin type"
+        elif [ -n "$package" ]; then status="overridden by package $package"
+        elif [ -d "$target" ]; then status="deployed"
+        else status="not deployed (run: moodle-plugin sync)"
+        fi
+        printf '%-32s %-8s %-30s %s\n' "$c" local \
+            "$(field release "$info") ($(field version "$info"))" "$status"
+    done
+    dpkg-query -W -f='${Moodle-Component}\t${Version}\t${Package}\t${db:Status-Abbrev}\n' \
+        'moodle-plugin-*' 2>/dev/null | while IFS="$TAB" read -r c version package state; do
+        case "$state" in ii*) ;; *) continue ;; esac
+        printf '%-32s %-8s %-30s %s\n' "$c" package "$version" "$package"
+    done
+}
+
+cmd_install() {
+    spec='' upgrade=yes force=no
+    for arg; do
+        case "$arg" in
+            --no-upgrade) upgrade=no ;;
+            --force) force=yes ;;
+            -*) die "install: unknown option $arg" ;;
+            *) [ -z "$spec" ] || die "install: one plugin at a time"; spec=$arg ;;
+        esac
+    done
+    [ -n "$spec" ] || die "install: which plugin? (see moodle-plugin --help)"
+
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    chown "$WEB_USER" "$tmp"
+
+    if [ -d "$spec" ]; then
+        cp -a "$spec" "$tmp/plugin"
+        chown -R "$WEB_USER" "$tmp/plugin"
+        dir=$tmp/plugin
+    elif [ -f "$spec" ]; then
+        cp "$spec" "$tmp/plugin.zip"
+        chown "$WEB_USER" "$tmp/plugin.zip"
+        dir=$(helper extract "$tmp/plugin.zip" "$tmp/x")
+    else
+        case "$spec" in
+            *=*) name=${spec%%=*} wanted=${spec#*=} ;;
+            *)   name=$spec wanted= ;;
+        esac
+        mkdir -p "$CACHE_DIR"
+        chown "$WEB_USER" "$CACHE_DIR"
+        # shellcheck disable=SC2086 # $wanted is empty or one word
+        found=$(helper resolve "$name" $wanted --cache="$CACHE_DIR/pluglist.json") || exit 1
+        IFS="$TAB" read -r version release url md5 <<FOUND
+$found
+FOUND
+        say "downloading $name $release ($version)..."
+        helper download "$url" "$md5" "$tmp/plugin.zip" || exit 1
+        dir=$(helper extract "$tmp/plugin.zip" "$tmp/x")
+    fi
+
+    info=$(helper inspect "$dir") || exit 1
+    component=$(field component "$info")
+    version=$(field version "$info")
+    release=$(field release "$info")
+    requires=$(field requires "$info")
+
+    core=$(helper_root branch --root="$MOODLE_DIR" | cut -f2)
+    if [ -n "$requires" ] && [ "${requires%%.*}" -gt "${core%%.*}" ] && [ "$force" = no ]; then
+        die "$component $release needs a newer Moodle (requires $requires, this is $core)"
+    fi
+
+    target=$(target_of "$component")
+    [ -n "$target" ] || die "$component: unknown plugin type ${component%%_*} (install the plugin that provides it first)"
+    package=$(owner_package "$target")
+    [ -z "$package" ] || die "$component is provided by package $package"
+
+    if [ -d "$LOCAL_DIR/$component" ]; then
+        old=$(field version "$(helper inspect "$LOCAL_DIR/$component")")
+        if [ "$version" -lt "$old" ] && [ "$force" = no ]; then
+            die "$component $version is older than the installed $old (Moodle cannot downgrade plugins)"
+        fi
+    fi
+
+    for dep in $(field dependencies "$info" | tr ',' ' '); do
+        deptarget=$(target_of "$dep")
+        if { [ -z "$deptarget" ] || [ ! -d "$deptarget" ]; } && [ "$force" = no ]; then
+            die "$component needs plugin $dep: install it first"
+        fi
+    done
+
+    mkdir -p "$LOCAL_DIR"
+    rm -rf "$LOCAL_DIR/.$component.new"
+    cp -a "$dir" "$LOCAL_DIR/.$component.new"
+    normalise_tree "$LOCAL_DIR/.$component.new"
+    rm -rf "${LOCAL_DIR:?}/$component"
+    mv "$LOCAL_DIR/.$component.new" "$LOCAL_DIR/$component"
+    deploy "$component"
+    say "installed $component $release ($version) in $target"
+    run_db_upgrade "$upgrade"
+}
+
+cmd_remove() {
+    component='' mode=''
+    for arg; do
+        case "$arg" in
+            --uninstall) mode=uninstall ;;
+            --keep-data) mode=keep ;;
+            -*) die "remove: unknown option $arg" ;;
+            *) component=$arg ;;
+        esac
+    done
+    [ -n "$component" ] || die "remove: which plugin?"
+    target=$(target_of "$component")
+    package=$([ -z "$target" ] || owner_package "$target")
+
+    if [ ! -d "$LOCAL_DIR/$component" ]; then
+        [ -z "$package" ] || die "$component is provided by package $package: use apt to remove it"
+        die "$component is not a local plugin"
+    fi
+
+    # Uninstalling from the site needs the plugin code, so it comes first.
+    if [ "$mode" != keep ] && [ -z "$package" ] && site_installed &&
+            [ -n "$(helper db-version "$component" 2>/dev/null || true)" ]; then
+        if [ "$mode" != uninstall ]; then
+            warn "$component is installed in the site. Run again with:"
+            warn "  --uninstall  to uninstall it first (this DELETES its data and settings), or"
+            die  "  --keep-data  to only remove the files"
+        fi
+        say "uninstalling $component from the site..."
+        moodle-cli uninstall_plugins --plugins="$component" --run
+    fi
+
+    undeploy "$component"
+    rm -rf "${LOCAL_DIR:?}/$component"
+    refresh_caches
+    say "removed $component"
+    if [ "$mode" = keep ]; then
+        say "its data stays in the site (Moodle lists it as missing until a package provides it)"
+    fi
+}
+
+command=${1:-}
+[ $# -eq 0 ] || shift
+case "$command" in
+    ""|-h|--help) usage; exit 0 ;;
+esac
+[ "$(id -u)" -eq 0 ] || die "must be run as root"
+case "$command" in
+    list)    cmd_list "$@" ;;
+    install) cmd_install "$@" ;;
+    remove)  cmd_remove "$@" ;;
+    sync)    cmd_sync "$@" ;;
+    *) die "unknown command: $command (see moodle-plugin --help)" ;;
+esac
