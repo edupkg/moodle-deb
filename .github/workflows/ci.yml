@@ -11,7 +11,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build packages
         run: scripts/build.sh
       - name: Build plugin packages
@@ -37,7 +37,7 @@ jobs:
           - { web: nginx, db: postgresql, mode: manual }
           - { web: apache2, db: mariadb, mode: manual }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -55,7 +55,7 @@ jobs:
           - { web: nginx, db: postgresql, auto: "no" }
           - { web: apache2, db: mariadb, auto: "yes" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
@@ -82,7 +82,7 @@ jobs:
           - { web: nginx, db: postgresql }
           - { web: apache2, db: mariadb }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -94,7 +94,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           name: dist
