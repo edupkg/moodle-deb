@@ -112,6 +112,16 @@ check() {
     echo "ok   $1 ($2 -> $code)"
 }
 
+# Like check, for a change that takes effect asynchronously (PHP-FPM reload,
+# OPcache revalidating a just-edited config.php): retry for up to 15 s.
+check_eventually() {
+    i=0
+    while [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost$2")" != "$3" ] && [ "$i" -lt 15 ]; do
+        sleep 1; i=$((i + 1))
+    done
+    check "$@"
+}
+
 maintenance_status() {
     /usr/lib/moodle/package-maintenance status
 }

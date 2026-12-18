@@ -79,7 +79,7 @@ sed -i "s|^\$CFG->wwwroot .*|\$CFG->wwwroot   = 'http://127.0.0.1';|" /etc/moodl
 dpkg-reconfigure -f noninteractive moodle >/tmp/reconfigure.log 2>&1 || { tail -20 /tmp/reconfigure.log; fail "dpkg-reconfigure"; }
 grep -q "^\$CFG->wwwroot   = 'http://127.0.0.1';" /etc/moodle/config.php || fail "reconfigure reverted wwwroot"
 grep -q "creating the Moodle site" /tmp/reconfigure.log && fail "reconfigure tried to create the site again"
-check "site after reconfigure" /login/index.php 303
+check_eventually "site after reconfigure" /login/index.php 303
 echo "ok   wwwroot edit kept, site not recreated"
 
 step "remove and purge"
